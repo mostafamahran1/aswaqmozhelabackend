@@ -72,6 +72,17 @@ class BaseProduct(models.Model):
         image_changed = primary_is_new or update_fields is None or 'primary_image' in update_fields
         if image_changed and self.primary_image:
             write_card_image(self.primary_image, force=primary_is_new)
+            try:
+                from allproducts.visual_search import remember_product
+                remember_product(self)
+            except Exception:
+                pass
+        elif not self.primary_image:
+            try:
+                from allproducts.visual_search import remember_product
+                remember_product(self)
+            except Exception:
+                pass
 
 
     class Meta:
@@ -124,3 +135,21 @@ class ProductVariant(models.Model):
     def __str__(self):
         # هيعرض في الأدمين اسم المنتج الأساسي وجنبه اللون والمقاس
         return f"{self.content_object} - {self.color_name} ({self.size or 'بدون مقاس'})"
+
+
+class ProductVisual(models.Model):
+    model_name = models.CharField(max_length=50)
+    product_id = models.PositiveIntegerField()
+    signature = models.CharField(max_length=160)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=('model_name', 'product_id'),
+                name='visual_product_unique',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=('model_name',), name='visual_model_idx'),
+        ]

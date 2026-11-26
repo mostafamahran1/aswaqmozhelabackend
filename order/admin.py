@@ -1,6 +1,6 @@
 from django.contrib import admin
 # 🆕 إضافة CouponUsage للـ imports
-from .models import Order, OrderItem, Coupon, DeliveryGovernorate, CouponUsage, SavedAddress
+from .models import Order, OrderItem, Coupon, DeliveryGovernorate, CouponUsage, SavedAddress, FirstDeliveryGift
 
 # 1️⃣ عرض حقول المنتجات كـ "سطور مدمجة" جوة الفاتورة الأساسية
 class OrderItemInline(admin.TabularInline):
@@ -17,7 +17,7 @@ class OrderItemInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     # الحقول اللي هتظهر في الجدول الرئيسي بره
-    list_display = ['id', 'get_customer_name', 'phone_no', 'state', 'total_amount', 'free_delivery', 'status', 'payment_status', 'createAT']
+    list_display = ['id', 'get_customer_name', 'phone_no', 'state', 'total_amount', 'coupon_code', 'free_delivery', 'status', 'payment_status', 'createAT']
     
     # فلاتر جانبية سريعة للمتابعة اليومية
     list_filter = ['status', 'payment_status', 'payment_mode', 'free_delivery', 'state', 'createAT']
@@ -27,8 +27,8 @@ class OrderAdmin(admin.ModelAdmin):
     
     # حمايتها كـ Readonly عشان الموظف يغير "حالة الطلب" بس، وميلعبش في الحسابات والتواريخ
     readonly_fields = [
-        'total_amount', 'discount_amount', 'createAT', 'coupon',
-        'delivery_fee', 'standard_delivery_fee', 'free_delivery',
+        'total_amount', 'discount_amount', 'createAT', 'coupon', 'coupon_code',
+        'delivery_fee', 'standard_delivery_fee', 'free_delivery', 'device_id',
         'expected_delivery_start', 'expected_delivery_end',
     ]
     
@@ -44,7 +44,7 @@ class OrderAdmin(admin.ModelAdmin):
             'fields': (
                 'total_amount', 'standard_delivery_fee', 'delivery_fee',
                 'free_delivery', 'expected_delivery_start', 'expected_delivery_end',
-                'coupon', 'discount_amount',
+                'coupon', 'coupon_code', 'discount_amount',
                 'payment_mode', 'payment_status',
             )
         }),
@@ -65,9 +65,24 @@ class OrderAdmin(admin.ModelAdmin):
 # 3️⃣ تخصيص شاشة الكوبونات
 @admin.register(Coupon)
 class CouponAdmin(admin.ModelAdmin):
-    list_display = ['code', 'discount_percent', 'discount_amount', 'min_order_amount', 'is_active', 'expiry_date']
-    list_filter = ['is_active', 'expiry_date']
+    list_display = [
+        'code', 'discount_percent', 'discount_amount', 'category',
+        'max_uses_per_user', 'max_uses', 'used_count', 'is_active', 'expiry_date',
+    ]
+    list_filter = ['is_active', 'category', 'expiry_date']
     search_fields = ['code']
+    fieldsets = (
+        ('الكود', {'fields': ('code', 'is_active', 'starts_at', 'expiry_date')}),
+        ('الخصم', {'fields': ('discount_percent', 'discount_amount', 'min_order_amount', 'category')}),
+        ('مرات الاستخدام', {
+            'fields': ('max_uses_per_user', 'max_uses'),
+            'description': 'سيب حد العميل فاضي لو يقدر يستخدم الكود بلا حد، أو 1 لو مرة واحدة. سيب الحد العام فاضي لو مفيش سقف لكل العملاء. لو كتبت نسبة ومبلغ، النسبة هي اللي تتطبق. سيب القسم فاضي لو الكود لكل الأقسام.',
+        }),
+    )
+
+    def used_count(self, obj):
+        return obj.usages.count()
+    used_count.short_description = 'اتستخدم'
 
 
 # 4️⃣ تخصيص شاشة محافظات التوصيل
@@ -80,7 +95,7 @@ class DeliveryGovernorateAdmin(admin.ModelAdmin):
 # 5️⃣ 🆕 تخصيص شاشة متابعة استخدام الكوبونات
 @admin.register(CouponUsage)
 class CouponUsageAdmin(admin.ModelAdmin):
-    list_display = ['user', 'coupon', 'used_at']
+    list_display = ['user', 'coupon', 'order', 'used_at']
     list_filter = ['used_at', 'coupon']
     search_fields = ['user__username', 'coupon__code']
     readonly_fields = ['user', 'coupon', 'used_at']
@@ -91,3 +106,10 @@ class SavedAddressAdmin(admin.ModelAdmin):
     list_display = ['id', 'user', 'label', 'phone_no', 'governorate', 'city', 'is_default']
     list_filter = ['is_default', 'governorate']
     search_fields = ['user__username', 'phone_no', 'street', 'city', 'label']
+
+
+@admin.register(FirstDeliveryGift)
+class FirstDeliveryGiftAdmin(admin.ModelAdmin):
+    list_display = ['id', 'phone_key', 'device_key', 'user', 'order', 'created_at']
+    search_fields = ['phone_key', 'device_key', 'user__username']
+    readonly_fields = ['created_at']

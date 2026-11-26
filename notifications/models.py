@@ -7,6 +7,9 @@ from django.utils import timezone
 
 class InboxNotice(models.Model):
     audience = models.CharField(max_length=20)
+    user = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.CASCADE, related_name='personal_notices',
+    )
     title = models.CharField(max_length=120)
     body = models.TextField()
     kind = models.CharField(max_length=30, default='announcement')
@@ -17,6 +20,7 @@ class InboxNotice(models.Model):
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['audience', 'created_at']),
+            models.Index(fields=['user', 'created_at'], name='inbox_user_created_idx'),
         ]
 
 
@@ -46,6 +50,18 @@ class AppRelease(models.Model):
 
     def __str__(self):
         return f'{self.version_name} ({self.build_number})'
+
+
+class PushDevice(models.Model):
+    """A phone that should receive this customer's private alerts."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='push_devices')
+    token = models.CharField(max_length=512, unique=True)
+    platform = models.CharField(max_length=16, default='android')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.user_id} · {self.platform}'
 
 
 class CustomerPresence(models.Model):

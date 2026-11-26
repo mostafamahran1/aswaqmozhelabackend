@@ -5,10 +5,14 @@ from django.conf import settings
 from django.conf.urls.static import static
 from rest_framework_simplejwt.views import TokenObtainPairView
 
+from allproducts.cart_share import share_cart_create, share_cart_json, share_cart_page
 from allproducts.share_page import share_product_json, share_product_page
 
 urlpatterns = [
     path('p/<str:model_name>/<int:product_id>/', share_product_page, name='share_product_page'),
+    path('c/<str:token>/', share_cart_page, name='share_cart_page'),
+    path('api/share/carts/', share_cart_create, name='share_cart_create'),
+    path('api/share/carts/<str:token>/', share_cart_json, name='share_cart_json'),
     path('api/share/<str:model_name>/<int:product_id>/', share_product_json, name='share_product_json'),
     path('admin/', admin.site.urls),
     path('api/allproducts/', include('allproducts.urls')),

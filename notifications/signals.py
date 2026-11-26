@@ -24,6 +24,32 @@ PRODUCT_LABELS = (
 )
 
 
+def _public_url(field):
+    if not field:
+        return ''
+    name = getattr(field, 'name', '') or ''
+    storage = getattr(field, 'storage', None)
+    if storage is not None and name:
+        try:
+            url = storage.url(name)
+            if isinstance(url, str) and url.startswith('http'):
+                return url
+        except Exception:
+            pass
+    try:
+        url = field.url
+    except Exception:
+        return ''
+    return url if isinstance(url, str) and url.startswith('http') else ''
+
+
+def _with_image(data, field):
+    image = _public_url(field)
+    if image:
+        data['image'] = image
+    return data
+
+
 def _number(value):
     if value is None:
         return 0.0
@@ -63,7 +89,10 @@ def notify_product(sender, instance, created, update_fields=None, **kwargs):
                 ['customers', 'staff'],
                 'خصم جديد',
                 f'{name} عليه خصم {percent}%',
-                {'type': 'discount', 'product_id': instance.pk, 'model_name': instance.model_name},
+                _with_image(
+                    {'type': 'discount', 'product_id': instance.pk, 'model_name': instance.model_name},
+                    getattr(instance, 'primary_image', None),
+                ),
             )
             return
         if created:
@@ -71,7 +100,10 @@ def notify_product(sender, instance, created, update_fields=None, **kwargs):
                 ['customers'],
                 'منتج جديد',
                 name,
-                {'type': 'product', 'product_id': instance.pk, 'model_name': instance.model_name},
+                _with_image(
+                    {'type': 'product', 'product_id': instance.pk, 'model_name': instance.model_name},
+                    getattr(instance, 'primary_image', None),
+                ),
             )
             return
         if previous is not None and discount > previous and discount > 0:
@@ -79,7 +111,10 @@ def notify_product(sender, instance, created, update_fields=None, **kwargs):
                 ['customers', 'staff'],
                 'خصم جديد',
                 f'{name} عليه خصم {percent}%',
-                {'type': 'discount', 'product_id': instance.pk, 'model_name': instance.model_name},
+                _with_image(
+                    {'type': 'discount', 'product_id': instance.pk, 'model_name': instance.model_name},
+                    getattr(instance, 'primary_image', None),
+                ),
             )
     except Exception:
         logger.exception('Could not prepare a product notification')
@@ -93,7 +128,10 @@ def notify_offer(sender, instance, created, **kwargs):
             ['customers'],
             'عرض جديد',
             instance.title or 'عرض جديد',
-            {'type': 'offer', 'offer_id': instance.pk},
+            _with_image(
+                {'type': 'offer', 'offer_id': instance.pk},
+                getattr(instance, 'image', None),
+            ),
         )
     except Exception:
         logger.exception('Could not prepare an offer notification')

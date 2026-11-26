@@ -1,9 +1,10 @@
+from django.db.models import Q
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated, BasePermission
 from rest_framework.response import Response
 from rest_framework import status
 
-from .models import AppRelease, CustomerPresence, InboxNotice, NoticeRead
+from .models import AppRelease, CustomerPresence, InboxNotice, NoticeRead, PushDevice
 from .services import send_to_topics
 
 AUDIENCES = {
@@ -103,6 +104,23 @@ def announce(request):
     return Response({'sent': sent})
 
 
+@api_view(['POST', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def device_token(request):
+    token = str(request.data.get('token', '')).strip()
+    if not token or len(token) > 512:
+        return Response({'error': 'token is required'}, status=status.HTTP_400_BAD_REQUEST)
+    if request.method == 'DELETE':
+        PushDevice.objects.filter(user=request.user, token=token).delete()
+        return Response({'ok': True})
+    platform = str(request.data.get('platform', 'android')).strip().lower()[:16] or 'android'
+    PushDevice.objects.update_or_create(
+        token=token,
+        defaults={'user': request.user, 'platform': platform},
+    )
+    return Response({'ok': True})
+
+
 def _audience_for(user):
     if not user.is_authenticated:
         return 'customers'
@@ -111,6 +129,14 @@ def _audience_for(user):
     if user.is_staff:
         return 'staff'
     return 'customers'
+
+
+def _visible_notices(user):
+    audience = _audience_for(user)
+    shared = Q(audience=audience, user__isnull=True)
+    if user.is_authenticated:
+        return InboxNotice.objects.filter(shared | Q(user=user))
+    return InboxNotice.objects.filter(shared)
 
 
 def _notice_data(notice, is_read):
@@ -128,22 +154,18 @@ def _notice_data(notice, is_read):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def inbox(request):
-    audience = _audience_for(request.user)
-    notices = list(
-        InboxNotice.objects.filter(audience=audience).order_by('-created_at')[:50]
-    )
+    visible = _visible_notices(request.user)
+    notices = list(visible.order_by('-created_at')[:50])
     read_ids = set()
     unread_count = len(notices)
     if request.user.is_authenticated:
         read_ids = set(
             NoticeRead.objects.filter(
                 user=request.user,
-                notice__audience=audience,
+                notice__in=visible,
             ).values_list('notice_id', flat=True)
         )
-        unread_count = InboxNotice.objects.filter(audience=audience).exclude(
-            id__in=read_ids
-        ).count()
+        unread_count = visible.exclude(id__in=read_ids).count()
     return Response({
         'unread_count': unread_count,
         'results': [
@@ -156,8 +178,7 @@ def inbox(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def mark_inbox_read(request):
-    audience = _audience_for(request.user)
-    notices = InboxNotice.objects.filter(audience=audience)
+    notices = _visible_notices(request.user)
     if not request.data.get('all'):
         raw_ids = request.data.get('ids') or []
         ids = []

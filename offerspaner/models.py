@@ -1,6 +1,8 @@
 from django.db import models
 
-from utils.images import optimize_model_images
+from django.core.files.uploadedfile import UploadedFile
+
+from utils.images import optimize_banner_upload, optimize_model_images
 
 class Image(models.Model):
     title = models.CharField(max_length=100)
@@ -10,7 +12,9 @@ class Image(models.Model):
     category_name = models.CharField(max_length=100, null=True, blank=True, help_text="اسم موديل أو قسم المنتج")
 
     def save(self, *args, **kwargs):
-        optimize_model_images(self, ('image',))
+        uploaded = getattr(self.image, '_file', None) if self.image else None
+        if isinstance(uploaded, UploadedFile):
+            self.image = optimize_banner_upload(uploaded)
         super().save(*args, **kwargs)
 
     def __str__(self):
